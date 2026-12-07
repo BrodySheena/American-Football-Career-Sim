@@ -25,10 +25,6 @@
       <div><label>Position</label><div id="pos"></div></div>
       <div><label>State</label><div id="st"></div></div>
     </div>
-    <div class="row">
-      <div><label>Height (in)</label><input id="hgt" type="number" value="72"></div>
-      <div><label>Weight (lb)</label><input id="wgt" type="number" value="185"></div>
-    </div>
     <label>Archetype</label><div id="arch"></div>
     <p class="note">You start as a freshman already on varsity at a top-50 high school in your state. Four years, game by game, to stack state titles and D1 offers.</p>
     <div style="margin-top:16px"><button onclick="create()">Start freshman year</button></div>
@@ -45,7 +41,6 @@
       <h2>Status</h2>
       <div id="status"></div>
       <div style="margin-top:16px"><button id="actBtn" onclick="advance()">Play game</button></div>
-      <div style="margin-top:8px"><button class="sec" onclick="train()">Train</button></div>
       <div id="commitBox" class="hide" style="margin-top:14px">
         <label>Commit to a school</label>
         <div id="commitSel"></div>
@@ -62,17 +57,23 @@
 
   <div id="gameday" class="card hide" style="margin-top:16px">
     <div class="scoreboard">
-      <div class="sbTeam"><div class="sbName" id="sbUs"></div><div class="sbScore" id="sbUsScore">0</div></div>
+      <div class="sbTeam"><div class="crest" id="crUs"></div><div><div class="sbName" id="sbUs"></div><div class="sbMeta" id="sbUsMeta"></div></div><div class="sbScore" id="sbUsScore">0</div></div>
       <div class="sbMid">
         <div class="sbClock" id="sbClock">Q1 12:00</div>
         <div class="sbDown" id="sbDown">1st & 10</div>
       </div>
-      <div class="sbTeam"><div class="sbName" id="sbThem"></div><div class="sbScore" id="sbThemScore">0</div></div>
+      <div class="sbTeam"><div class="crest" id="crThem"></div><div><div class="sbName" id="sbThem"></div><div class="sbMeta" id="sbThemMeta"></div></div><div class="sbScore" id="sbThemScore">0</div></div>
     </div>
     <div class="field" id="field">
-      <div class="ez ezL"><span id="ezL"></span></div>
-      <div class="ez ezR"><span id="ezR"></span></div>
-      <div class="turf" id="turf"><div class="ball" id="ballMark"></div></div>
+      <div class="ez ezL" id="ezLbox"><span id="ezL"></span><i class="post postL"></i><i class="pylon tl"></i><i class="pylon bl"></i></div>
+      <div class="turf" id="turf">
+        <div class="mid" id="midLogo"></div>
+        <div class="nums" id="nums"></div>
+        <div class="losLine" id="losLine"></div>
+        <div class="fdLine" id="fdLine"></div>
+        <div class="ball" id="ballMark"></div>
+      </div>
+      <div class="ez ezR" id="ezRbox"><span id="ezR"></span><i class="post postR"></i><i class="pylon tr"></i><i class="pylon br"></i></div>
     </div>
     <div class="gdCols">
       <div>
@@ -95,6 +96,11 @@
       <button class="sec" id="pbDrive" onclick="simDrive()">Sim drive</button>
       <button class="sec" id="pbGame" onclick="simGame()">Sim to final</button>
     </div>
+  </div>
+
+  <div class="card hide" id="bracketCard" style="margin-top:16px">
+    <h2>State playoff bracket</h2>
+    <div class="bracketWrap"><div id="bracket"></div></div>
   </div>
 
   <div class="card" style="margin-top:16px">

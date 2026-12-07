@@ -7,7 +7,7 @@ const POSITIONS={
 };
 const ATTRS=['speed','agility','strength','power','hands','routes','arm','accuracy','awareness','vision','durability'];
 const CLASSES=['Freshman','Sophomore','Junior','Senior'];
-const PLAYOFF_NAMES=['1st Round','2nd Round','Regional Final','State Final'];
+const PLAYOFF_NAMES=['Round of 16','Quarterfinal','Semifinal','State Final'];
 
 /* ===== STATES ===== */
 const STATES={
@@ -68,6 +68,35 @@ const MIDMAJOR=['Boise State','Memphis','Tulane','Appalachian State','Coastal Ca
 const SCHOOL_WORDS=['Westlake','Northside','St. Bernard','Ridgeview','Central','Mater Dei','Oak Hill','Lakewood','Southview','Bishop Dunne','Hillcrest','Greenfield','Riverside','Highland Park','East Valley','Pinecrest','Summit','Clearbrook','Fairmont','Northgate','Kingsport','Cedar Ridge','Brookfield','Mission Viejo','Red Oak'];
 const SCHOOL_SUFFIX=['High','Prep','Academy','Catholic','Senior High'];
 
+
+/* ===== TEAM CRESTS (original generated monogram badges) ===== */
+function hashStr(t){let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return Math.abs(h)}
+function initials(name){
+  const skip=['of','the','st.','state','high','prep','academy','catholic','senior'];
+  const w=name.split(/\s+/).filter(x=>skip.indexOf(x.toLowerCase())<0);
+  if(w.length===1)return w[0].slice(0,2).toUpperCase();
+  return w.slice(0,2).map(x=>x[0]).join('').toUpperCase();
+}
+function crest(name,size){
+  const h=hashStr(name),hue=h%360,hue2=(hue+rndHue(h))%360,sz=size||30;
+  const shape=h%3;
+  const body=shape===0
+    ?'<path d="M50 4 94 20v38c0 22-20 36-44 44C26 94 6 80 6 58V20z"/>'
+    :shape===1?'<circle cx="50" cy="50" r="46"/>'
+    :'<path d="M50 4 96 50 50 96 4 50z"/>';
+  return '<svg class="crestSvg" width="'+sz+'" height="'+sz+'" viewBox="0 0 100 100" aria-hidden="true">'+
+    '<defs><linearGradient id="g'+h+'" x1="0" y1="0" x2="1" y2="1">'+
+    '<stop offset="0" stop-color="hsl('+hue+',62%,42%)"/>'+
+    '<stop offset="1" stop-color="hsl('+hue2+',58%,24%)"/></linearGradient></defs>'+
+    '<g fill="url(#g'+h+')" stroke="hsl('+hue+',55%,72%)" stroke-width="5">'+body+'</g>'+
+    '<text x="50" y="50" text-anchor="middle" dominant-baseline="central" '+
+    'font-family="-apple-system,Segoe UI,Roboto,sans-serif" font-size="'+(initials(name).length>2?30:38)+'" '+
+    'font-weight="800" fill="#fff">'+initials(name)+'</text></svg>';
+}
+function rndHue(h){return 25+(h%60)}
+function teamHue(name){return hashStr(name)%360}
+function teamTag(name,size){return '<span class="tt">'+crest(name,size||20)+'<span>'+name+'</span></span>'}
+
 /* ===== HELPERS ===== */
 const rnd=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -114,12 +143,13 @@ function create(){
   P={first:el('fn').value||'Player',last:el('ln').value||'One',
     pos:pos,arch:archDD.value,state:state,
     school:pick(SCHOOL_WORDS)+' '+pick(SCHOOL_SUFFIX),schoolRank:rnd(1,50),
-    height:+el('hgt').value,weight:+el('wgt').value,
-    age:14,gradeIdx:0,phase:'hs',
+    age:15,gradeIdx:0,phase:'hs',
     attrs:a,potential:bell(80,9),morale:70,trainPoints:4,
     week:0,schedule:[],games:[],w:0,l:0,out:0,
     seasons:[],honors:[],offers:[],log:[],
-    stateTitles:0,stars:1,natRank:null,committedTo:null,done:false};
+    stateTitles:0,stars:1,natRank:null,committedTo:null,done:false,
+    elo:0,field:[],rankHist:[],finish:null};
+  preseasonElo();
   P.potential=clamp(Math.max(P.potential,ovr()+14));
   makeSchedule();
   log('Made varsity as a freshman at <b>'+P.school+'</b> ('+state+'), the <b>#'+P.schoolRank+'</b> program in the country.');
@@ -141,14 +171,125 @@ function roleShare(){
   return Math.max(0.05,Math.min(1,b));
 }
 function makeSchedule(){
-  P.schedule=[];P.week=0;P.games=[];P.w=0;P.l=0;
+  P.schedule=[];P.week=0;P.games=[];P.w=0;P.l=0;P.bracket=null;P.mySeed=null;
+  if(P.elo)preseasonElo();
+  P.finish=null;
   const used=[];
   for(let i=0;i<10;i++){
     let o;do{o=pick(SCHOOL_WORDS)}while(used.indexOf(o)>-1);used.push(o);
-    P.schedule.push({opp:o+' '+pick(SCHOOL_SUFFIX),str:rnd(14,38),type:'reg'});
+    const st=rnd(14,38);
+    P.schedule.push({opp:o+' '+pick(SCHOOL_SUFFIX),str:st,type:'reg',
+      wpct:Math.min(0.92,0.18+st/48)});
   }
 }
 
+
+
+/* ===== STATE RANKINGS (elo-based, updated every week) ===== */
+function teamElo(str){return 1230+str*13}
+function buildField(){
+  P.field=[];
+  for(let i=0;i<49;i++)P.field.push(Math.round(1762-i*11+rnd(-12,12)));
+  P.field.sort(function(a,b){return b-a});
+}
+function rankOf(e){let n=1;for(let i=0;i<P.field.length;i++)if(P.field[i]>e)n++;return n}
+function myRank(){return rankOf(P.elo)}
+function oppRank(gm){return rankOf(teamElo(gm.str))}
+function preseasonElo(){
+  const f=P.finish||'';
+  let target;
+  if(/STATE CHAMPIONS/.test(f))target=1775;
+  else if(/State Final/.test(f))target=1725;
+  else if(/Semifinal/.test(f))target=1685;
+  else if(/Quarterfinal/.test(f))target=1645;
+  else if(/Round of 16/.test(f))target=1600;
+  else target=1430+P.w*16;
+  if(!P.seasons.length)target=1540-(P.schoolRank-25)*3.2;
+  P.elo=Math.round(P.elo?(P.elo*0.35+target*0.65):target);
+  buildField();
+  P.rankHist=[];
+}
+function updateElo(gm,won,us,them){
+  const oe=teamElo(gm.str);
+  const exp=1/(1+Math.pow(10,(oe-P.elo)/400));
+  const margin=Math.min(1.6,0.8+Math.abs(us-them)/28);
+  const K=(gm.type==='playoff'?34:26)*margin;
+  const before=myRank();
+  P.elo=Math.round(P.elo+K*((won?1:0)-exp));
+  for(let i=0;i<P.field.length;i++)P.field[i]+=rnd(-9,9);
+  P.field.sort(function(a,b){return b-a});
+  const after=myRank();
+  P.rankHist.push(after);
+  const move=before-after;
+  log('State ranking: <b>#'+after+'</b>'+(move>0?' (up '+move+')':move<0?' (down '+(-move)+')':' (no change)')+
+    ' after '+(won?'beating':'losing to')+' #'+oppRank(gm)+' '+gm.opp+'.');
+  return after;
+}
+/* ===== STATE PLAYOFF BRACKET (16 teams) ===== */
+function makeBracket(withYou){
+  const used=[P.school],teams=[];
+  const need=withYou===false?16:15;
+  while(teams.length<need){
+    const n=pick(SCHOOL_WORDS)+' '+pick(SCHOOL_SUFFIX);
+    if(used.indexOf(n)<0){used.push(n);teams.push({name:n,str:rnd(16,42),you:false})}
+  }
+  if(withYou!==false)teams.push({name:P.school,str:20+P.w*2.2+(50-P.schoolRank)/7,you:true});
+  teams.sort(function(a,b){return b.str-a.str});
+  teams.forEach(function(t,i){t.seed=i+1});
+  const r0=[];
+  for(let i=0;i<8;i++)r0.push({a:teams[i],b:teams[15-i],w:null,s:null});
+  P.bracket={rounds:[r0],champ:null};
+  const me=teams.filter(function(t){return t.you});
+  P.mySeed=me.length?me[0].seed:null;
+  simRound(0);
+}
+function simRound(ri){
+  P.bracket.rounds[ri].forEach(function(m){
+    if(m.w||m.a.you||m.b.you)return;
+    const win=Math.random()<m.a.str/(m.a.str+m.b.str)?m.a:m.b;
+    m.w=win;m.s=rnd(17,45)+'-'+rnd(3,28);
+  });
+}
+function myMatch(ri){
+  const r=P.bracket&&P.bracket.rounds[ri];if(!r)return null;
+  for(let i=0;i<r.length;i++)if(r[i].a.you||r[i].b.you)return r[i];
+  return null;
+}
+function nextRound(ri){
+  const r=P.bracket.rounds[ri];
+  if(r.length===1){P.bracket.champ=r[0].w;return false}
+  const nx=[];
+  for(let i=0;i<r.length;i+=2)nx.push({a:r[i].w,b:r[i+1].w,w:null,s:null});
+  P.bracket.rounds.push(nx);simRound(P.bracket.rounds.length-1);
+  return true;
+}
+function finishBracket(){
+  let ri=P.bracket.rounds.length-1;
+  while(!P.bracket.champ){simRound(ri);if(!nextRound(ri))break;ri++}
+}
+function schedulePlayoff(round){
+  const m=myMatch(round);if(!m)return;
+  const opp=m.a.you?m.b:m.a;
+  P.schedule.push({opp:opp.name,str:Math.round(opp.str),type:'playoff',round:round,
+    wpct:Math.min(0.95,0.5+opp.str/80),seed:opp.seed});
+}
+function renderBracket(){
+  const c=el('bracketCard');
+  if(!P.bracket){c.classList.add('hide');return}
+  c.classList.remove('hide');
+  const titles=PLAYOFF_NAMES;
+  el('bracket').innerHTML=P.bracket.rounds.map(function(r,ri){
+    return '<div class="brCol"><div class="brHead">'+titles[ri]+'</div>'+
+      r.map(function(m){
+        return '<div class="brMatch">'+[m.a,m.b].map(function(t){
+          if(!t)return '<div class="brTeam dim">TBD</div>';
+          const win=m.w===t,out=m.w&&m.w!==t;
+          return '<div class="brTeam'+(t.you?' you':'')+(win?' win':'')+(out?' out':'')+'">'+
+            '<span class="brSeed">'+t.seed+'</span>'+crest(t.name,16)+'<span class="brName">'+t.name+'</span></div>';
+        }).join('')+(m.s?'<div class="brScore">'+m.s+'</div>':'')+'</div>';
+      }).join('')+'</div>';
+  }).join('')+(P.bracket.champ?'<div class="brCol"><div class="brHead">Champion</div><div class="brMatch"><div class="brTeam win'+(P.bracket.champ.you?' you':'')+'">'+crest(P.bracket.champ.name,16)+'<span class="brName">'+P.bracket.champ.name+'</span></div></div></div>':'');
+}
 /* ===== LIVE GAME ENGINE (play by play) ===== */
 let G=null;
 const QTR_LEN=720;
@@ -162,7 +303,18 @@ function startGame(){
   el('gameday').classList.remove('hide');
   renderGame();
 }
-function pb(t,c){G.plays.unshift({t:t,c:c||''})}
+function pb(t,c){
+  let pre='';
+  if(G.ctx){pre='<i class="ctx">'+G.ctx+'</i> ';G.ctx=null}
+  G.plays.unshift({t:pre+t,c:c||''});
+}
+function setCtx(){G.ctx=clockStr()+' &middot; '+downStr()}
+function yds(y){return y+(Math.abs(y)===1?' yard':' yards')}
+function oppRecord(gm){
+  const played=gm.type==='playoff'?10+gm.round:P.week;
+  const w=Math.round(played*gm.wpct),l=Math.max(0,played-w);
+  return w+'-'+l;
+}
 function clockStr(){const m=Math.floor(G.clock/60),x=G.clock%60;return 'Q'+G.qtr+' '+m+':'+(x<10?'0':'')+x}
 function spotStr(){
   const d=G.pos==='us'?G.ball:100-G.ball;
@@ -183,9 +335,11 @@ function add(k,v){G.st[k]=(G.st[k]||0)+v}
 function flip(newOwnYards,msg,cls){
   G.pos=G.pos==='us'?'them':'us';G.ball=clamp(newOwnYards,1,99);G.down=1;G.togo=10;
   if(msg)pb(msg,cls);
+  pb('<b>'+(G.pos==='us'?P.school:G.gm.opp)+' ball</b> &mdash; 1st &amp; 10 at '+spotStr()+'.','drive');
 }
 function score(who,pts,how){
   if(who==='us')G.us+=pts;else G.them+=pts;
+  if(pts===7)pb('Extra point is good.','');
   pb('<b>'+(who==='us'?P.school:G.gm.opp)+' '+how+'</b> — '+G.us+'-'+G.them,who==='us'?'big':'bad');
   G.pos=who==='us'?'them':'us';G.ball=25;G.down=1;G.togo=10;
 }
@@ -194,7 +348,8 @@ function advanceBall(y,desc,cls){
   if(G.ball>=100){score(G.pos,7,'TOUCHDOWN'+(G.pos==='us'?'':''));if(G.pos==='us'||true){}
     return}
   G.togo-=y;
-  if(G.togo<=0){G.down=1;G.togo=Math.min(10,100-G.ball);pb(desc+' <b>First down.</b>',cls)}
+  if(G.togo<=0){G.down=1;G.togo=Math.min(10,100-G.ball);
+    pb(desc+' <span class="fd">&#9654; FIRST DOWN</span>',cls)}
   else{G.down++;
     if(G.down>4){flip(100-G.ball,desc+' <b>Turnover on downs.</b>',G.pos==='us'?'bad':'big')}
     else pb(desc,cls)}
@@ -246,7 +401,7 @@ function ourPlay(){
       const who=targeted||rbTarget?'<b>'+P.last+'</b>':'a receiver';
       const td=G.ball+y>=100;
       if(td&&(iAmQB||targeted||rbTarget))add('td',1);
-      advanceBall(y,'Pass complete to '+who+' for '+y+' yards.',y>=20?'big':'');
+      advanceBall(y,'Pass complete to '+who+' for '+yds(y)+'.',y>=20?'big':'');
     }else{
       tick(rnd(19,27));
       tick(0);pb('Pass incomplete'+(targeted?' intended for <b>'+P.last+'</b>':'')+'.','');
@@ -265,7 +420,7 @@ function ourPlay(){
     }
     tick(rnd(33,47));
     if((G.ball+y>=100)&&carry)add('td',1);
-    advanceBall(y,(carry?'<b>'+P.last+'</b>':'Run')+' for '+y+' yards.',y>=20?'big':'');
+    advanceBall(y,(carry?'<b>'+P.last+'</b>':'Run')+(y<0?' stuffed for a loss of '+(-y):' for '+yds(y))+'.',y>=20?'big':'');
   }
 }
 function theirPlay(){
@@ -275,19 +430,24 @@ function theirPlay(){
   let y=rnd(-3,9)+Math.round(s/11);
   if(Math.random()<0.07)y+=rnd(10,35);
   tick(rnd(30,45));
-  advanceBall(y,G.gm.opp+' gains '+y+' yards.',y>=25?'bad':'');
+  advanceBall(y,G.gm.opp+(y<0?' loses '+(-y)+(y===-1?' yard':' yards'):' gains '+yds(y))+'.',y>=25?'bad':'');
 }
 function nextPlay(){
   if(!G||G.over)return;
+  twoMinute();setCtx();
   if(G.down===4){if(fourthDown()){renderGame();return}}
   if(G.pos==='us')ourPlay();else theirPlay();
   if(!G.over&&G.clock<=0&&G.qtr>=4)endGame();
   renderGame();
 }
+function twoMinute(){
+  if((G.qtr===2||G.qtr===4)&&!G['tm'+G.qtr]&&G.clock<=120){G['tm'+G.qtr]=1;pb('<b>Two-minute warning.</b>')}
+}
 function simDrive(){
   if(!G||G.over)return;
   const who=G.pos;let guard=0;
   while(!G.over&&G.pos===who&&guard++<60){
+    twoMinute();setCtx();
     if(G.down===4){if(fourthDown())break}
     if(G.pos==='us')ourPlay();else theirPlay();
     if(!G.over&&G.clock<=0&&G.qtr>=4){endGame();break}
@@ -298,6 +458,7 @@ function simGame(){
   if(!G||G.over)return;
   let guard=0;
   while(!G.over&&guard++<600){
+    twoMinute();setCtx();
     if(G.down===4){if(fourthDown())continue}
     if(G.pos==='us')ourPlay();else theirPlay();
     if(!G.over&&G.clock<=0&&G.qtr>=4)endGame();
@@ -322,9 +483,29 @@ function paintSpeeds(){
   });
 }
 function endGame(){
+  if(G.us===G.them){overtime();return}
   G.over=true;
   if(autoTimer){clearInterval(autoTimer);autoTimer=null;autoSpeed=0}
   pb('<b>FINAL:</b> '+P.school+' '+G.us+', '+G.gm.opp+' '+G.them,G.us>G.them?'big':'bad');
+}
+function overtime(){
+  pb('<b>OVERTIME.</b> Tied at '+G.us+'.','drive');
+  let n=0;
+  while(G.us===G.them&&n++<6){
+    const mine=Math.random()<0.5+(roleShare()-0.5)*0.12;
+    const pts=Math.random()<0.62?7:3;
+    const who=mine?'us':'them';
+    const how=pts===7?'scores a touchdown in OT':'hits a field goal in OT';
+    if(who==='us')G.us+=pts;else G.them+=pts;
+    pb('<b>'+(who==='us'?P.school:G.gm.opp)+'</b> '+how+' — '+G.us+'-'+G.them,who==='us'?'big':'bad');
+    const resp=Math.random()<0.45?(pts===7?7:3):0;
+    if(resp){if(who==='us')G.them+=resp;else G.us+=resp;
+      pb((who==='us'?G.gm.opp:P.school)+' answers with '+(resp===7?'a touchdown':'a field goal')+' — '+G.us+'-'+G.them,'')}
+  }
+  if(G.us===G.them)G.us+=3;
+  G.over=true;
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;autoSpeed=0}
+  pb('<b>FINAL (OT):</b> '+P.school+' '+G.us+', '+G.gm.opp+' '+G.them,G.us>G.them?'big':'bad');
 }
 function finalizeGame(){
   const gm=G.gm,won=G.us>G.them;
@@ -332,6 +513,8 @@ function finalizeGame(){
     res:G.sat?'DNP':(won?'W':'L'),score:G.us+'-'+G.them},G.st);
   if(G.sat)row.note='injured';
   if(won)P.w++;else P.l++;
+  P.lastScore=G.us+'-'+G.them;
+  if(!G.sat||true)row.rank='#'+updateElo(gm,won,G.us,G.them);
   P.games.push(row);P.week++;
   log(row.wk+' '+(won?'<span class="w">W</span>':'<span class="l">L</span>')+' '+G.us+'-'+G.them+' vs '+gm.opp+(G.sat?' (did not play)':' — '+statLine(row))+'.');
   if(!G.sat&&Math.random()<0.035+(100-P.attrs.durability)/1600){
@@ -350,34 +533,77 @@ function statLine(r){
 }
 function afterGame(gm,won){
   if(gm.type==='reg'&&P.week===10){
-    if(P.w>=6){P.schedule.push({opp:pick(SCHOOL_WORDS)+' '+pick(SCHOOL_SUFFIX),str:rnd(22,40),type:'playoff',round:0});
-      log('<b>Playoffs.</b> '+P.w+'-'+P.l+' is good enough — state bracket is in.')}
-    else log('<b>Season over</b> at '+P.w+'-'+P.l+'. No playoffs.');
+    if(P.w>=6){
+      makeBracket();schedulePlayoff(0);
+      log('<b>Playoffs.</b> '+P.w+'-'+P.l+' gets you the <b>#'+P.mySeed+' seed</b> in the 16-team state bracket.');
+    } else {
+      P.finish='Missed playoffs ('+P.w+'-'+P.l+')';
+      log('<b>Season over</b> at '+P.w+'-'+P.l+'. No playoffs.');
+      makeBracket(false);finishBracket();
+      if(P.bracket.champ)log(P.bracket.champ.name+' won the state title.');
+    }
   } else if(gm.type==='playoff'){
-    if(won&&gm.round===3){P.stateTitles++;P.honors.push('State Champion ('+CLASSES[P.gradeIdx]+' yr)');
-      P.morale=clamp(P.morale+14,1,100);log('<b>STATE CHAMPIONS.</b>')}
-    else if(won){P.schedule.push({opp:pick(SCHOOL_WORDS)+' '+pick(SCHOOL_SUFFIX),str:rnd(24+gm.round*3,44),type:'playoff',round:gm.round+1});
-      log('Advance to the <b>'+PLAYOFF_NAMES[gm.round+1]+'</b>.')}
-    else log('Knocked out in the <b>'+PLAYOFF_NAMES[gm.round]+'</b>.');
+    const m=myMatch(gm.round);
+    if(m){m.w=won?(m.a.you?m.a:m.b):(m.a.you?m.b:m.a);m.s=P.lastScore}
+    if(won){
+      if(gm.round===3){
+        P.bracket.champ=m.w;P.stateTitles++;P.finish='STATE CHAMPIONS ('+P.lastScore+' over '+gm.opp+')';
+        P.honors.push('State Champion ('+CLASSES[P.gradeIdx]+' yr)');
+        P.morale=clamp(P.morale+14,1,100);log('<b>STATE CHAMPIONS.</b> Beat '+gm.opp+' '+P.lastScore+'.');
+      } else {
+        nextRound(gm.round);schedulePlayoff(gm.round+1);
+        log('Beat #'+(gm.seed||'?')+' '+gm.opp+' '+P.lastScore+' — on to the <b>'+PLAYOFF_NAMES[gm.round+1]+'</b>.');
+      }
+    } else {
+      P.finish='Lost '+PLAYOFF_NAMES[gm.round]+' to '+gm.opp+' '+P.lastScore;
+      log('Knocked out of the <b>'+PLAYOFF_NAMES[gm.round]+'</b> by '+gm.opp+' '+P.lastScore+'.');
+      nextRound(gm.round);finishBracket();
+      if(P.bracket.champ)log(P.bracket.champ.name+' went on to win the state title.');
+    }
   }
 }
 function renderGame(){
   if(!G)return;
   el('sbUs').textContent=P.school;el('sbThem').textContent=G.gm.opp;
+  el('crUs').innerHTML=crest(P.school,34);el('crThem').innerHTML=crest(G.gm.opp,34);
+  el('sbUsMeta').textContent='#'+myRank()+' in state \u00b7 '+P.w+'-'+P.l;
+  el('sbThemMeta').textContent='#'+oppRank(G.gm)+' in state \u00b7 '+oppRecord(G.gm);
   el('sbUsScore').textContent=G.us;el('sbThemScore').textContent=G.them;
   el('sbClock').textContent=G.over?'FINAL':clockStr();
   el('sbDown').textContent=downStr();
-  el('ezL').textContent=P.school;el('ezR').textContent=G.gm.opp;
-  const x=G.pos==='us'?G.ball:100-G.ball;
+  const flipEnds=(G.qtr===2||G.qtr===4);
+  const leftTeam=flipEnds?G.gm.opp:P.school,rightTeam=flipEnds?P.school:G.gm.opp;
+  el('ezL').textContent=initials(leftTeam);el('ezR').textContent=initials(rightTeam);
+  el('ezLbox').style.background='linear-gradient(180deg,hsl('+teamHue(leftTeam)+',46%,22%),hsl('+teamHue(leftTeam)+',52%,13%))';
+  el('ezRbox').style.background='linear-gradient(180deg,hsl('+teamHue(rightTeam)+',46%,22%),hsl('+teamHue(rightTeam)+',52%,13%))';
+  el('ezLbox').title=leftTeam;el('ezRbox').title=rightTeam;
+  if(el('midLogo').getAttribute('data-t')!==P.school){
+    el('midLogo').innerHTML=crest(P.school,54);el('midLogo').setAttribute('data-t',P.school);}
+  const sw=(G.qtr===2||G.qtr===4)?-1:1;
+  const base=G.pos==='us'?G.ball:100-G.ball;
+  const x=sw===1?base:100-base;
+  const dir=(G.pos==='us'?1:-1)*sw;
+  const fd=Math.max(0,Math.min(100,x+dir*G.togo));
+  el('losLine').style.left=x+'%';
+  el('fdLine').style.left=fd+'%';
+  el('fdLine').style.display=(G.ball+G.togo>=100)?'none':'block';
+  if(!el('nums').innerHTML){
+    let n='';[10,20,30,40,50,40,30,20,10].forEach(function(v,i){
+      n+='<span style="left:'+((i+1)*10)+'%">'+v+'</span>'+
+         '<span class="b" style="left:'+((i+1)*10)+'%">'+v+'</span>';});
+    el('nums').innerHTML=n;
+  }
   const bm=el('ballMark');
   bm.style.left=x+'%';
-  bm.setAttribute('data-lbl',(G.pos==='us'?'US ':'OPP ')+spotStr().toUpperCase());
+  const yl=x<=50?Math.round(x):Math.round(100-x);
+  bm.setAttribute('data-lbl',(G.pos==='us'?P.school:G.gm.opp).split(' ')[0].toUpperCase()+' \u00b7 '+yl);
   const keys=P.pos==='QB'?['cmp','att','pass_yds','td','int','rush_yds','sacks_taken']
     :P.pos==='RB'?['car','rush_yds','rec','rec_yds','td','fum']
     :['tgt','rec','rec_yds','td'];
   el('liveStats').innerHTML=G.sat?'<div class="dim">Inactive — injured.</div>'
     :keys.map(function(k){return row(k.replace(/_/g,' '),G.st[k]||0)}).join('')
       +row('snap share',Math.round(G.snaps*100)+'%');
+  renderBracket();
   el('pbp').innerHTML=G.plays.map(function(p){return '<div class="'+p.c+'">'+p.t+'</div>'}).join('');
   ['pbPlay','pbDrive','pbGame'].forEach(function(id){el(id).disabled=G.over});
   paintSpeeds();
@@ -386,10 +612,11 @@ function renderGame(){
 /* ===== SEASON WRAP ===== */
 function endSeason(){
   const o=ovr(),share=roleShare();
-  const s={grade:CLASSES[P.gradeIdx],age:P.age,ovr:o,gp:P.games.filter(g=>g.res!=='DNP').length,record:P.w+'-'+P.l};
-  const last=P.games[P.games.length-1];
-  s.result=P.stateTitles&&last&&last.res==='W'&&last.wk==='State Final'?'STATE CHAMPIONS'
-    :(P.schedule.some(g=>g.type==='playoff')?'Lost in playoffs':'Missed playoffs');
+  const s={grade:CLASSES[P.gradeIdx],age:P.age,gp:P.games.filter(g=>g.res!=='DNP').length,record:P.w+'-'+P.l};
+  s.seed=P.mySeed?'#'+P.mySeed:'—';
+  s.rank='#'+myRank();
+  s.result=P.finish||('Missed playoffs ('+P.w+'-'+P.l+')');
+  s.champ=P.bracket&&P.bracket.champ?P.bracket.champ.name:'—';
   P.games.forEach(function(g){Object.keys(g).forEach(function(k){
     if(typeof g[k]==='number')s[k]=(s[k]||0)+g[k];
   })});
@@ -404,9 +631,8 @@ function endSeason(){
   POSITIONS[P.pos].key.concat(['awareness','strength']).forEach(function(k){
     P.attrs[k]=clamp(P.attrs[k]+rnd(2,5)+(room>12?2:0)+Math.round(share*1.5));
   });
-  if(P.gradeIdx<3){P.height+=rnd(0,1);P.weight+=rnd(5,14)}
   P.morale=clamp(P.morale+(s.result==='STATE CHAMPIONS'?6:-2)+(share>0.6?4:-3),1,100);
-  P.trainPoints+=4;P.age++;P.gradeIdx++;P.out=0;
+  P.age++;P.gradeIdx++;P.out=0;
   if(P.gradeIdx>3){P.phase='signing';log('<b>Senior season is over.</b> Time to pick a school.')}
   else{makeSchedule();log('<b>'+CLASSES[P.gradeIdx]+' year</b> begins. New 10-game schedule.')}
 }
@@ -445,13 +671,6 @@ function commit(){
 }
 
 /* ===== ACTIONS ===== */
-function train(){
-  if(P.done)return;
-  if(P.trainPoints<=0){log('No training points left.');return render()}
-  const t=pick(POSITIONS[P.pos].key.concat(['awareness','durability','strength']));
-  const gain=rnd(2,4);P.attrs[t]=clamp(P.attrs[t]+gain);P.trainPoints--;
-  log('Put in offseason work — you came back sharper.');render();
-}
 function advance(){
   if(P.done||P.phase!=='hs')return;
   if(G){if(G.over)finalizeGame();return}
@@ -467,17 +686,16 @@ function render(){renderStatic();if(G)renderGame2()}
 function renderGame2(){}
 function renderStatic(){
   const o=ovr(),grade=P.gradeIdx>3?'Senior (done)':CLASSES[P.gradeIdx];
-  el('hdr').innerHTML=P.first+' '+P.last+' / '+P.pos+' / '+starIcons(P.stars)+' / OVR '+o;
+  el('hdr').innerHTML=P.first+' '+P.last+' / '+P.pos+' / '+starIcons(P.stars);
   el('bio').innerHTML=row('Name',P.first+' '+P.last)+row('Position',P.pos+' - '+P.arch)+row('Class',grade)+
-    row('Age',P.age)+row('Size',Math.floor(P.height/12)+"'"+(P.height%12)+'" / '+P.weight+' lb')+
-    row('High school',P.school)+row('State',P.state+' (#'+P.schoolRank+' nationally)')+
-    row('Overall',o)+row('Potential',P.potential);
+    row('Age',P.age)+    row('High school',teamTag(P.school,22))+row('State',P.state)+
+    row('National program rank','#'+P.schoolRank);
 
   const nxt=P.schedule[P.week];
   el('status').innerHTML=row('Phase',P.phase==='hs'?grade+' season':P.phase==='signing'?'Signing day':'Committed')+
-    row('Record',P.w+'-'+P.l)+row('Next game',nxt?nxt.opp:'—')+
-    row('State titles',P.stateTitles)+row('D1 offers',P.offers.length)+
-    row('Morale',P.morale)+row('Training pts',P.trainPoints)+row('Committed to',P.committedTo||'—');
+    row('Record',P.w+'-'+P.l)+row('Next game',nxt?teamTag(nxt.opp,20):'—')+
+    row('State rank','#'+myRank())+row('State titles',P.stateTitles)+row('D1 offers',P.offers.length)+
+    row('Morale',P.morale)+row('Committed to',P.committedTo?teamTag(P.committedTo,22):'—');
 
   const b=el('actBtn');
   if(G){b.textContent=G.over?'Finish game':'Game in progress';b.disabled=!G.over}
@@ -492,31 +710,37 @@ function renderStatic(){
     row('State pull',STATES[P.state].pull+'/10');
   el('offers').innerHTML=P.offers.length?P.offers.map(function(s){
     const t=BLUECHIP.indexOf(s)>-1?'good':POWER.indexOf(s)>-1?'mid':'poor';
-    return '<div class="stat"><span>'+s+'</span><span class="'+t+'">'+(t==='good'?'blue chip':t==='mid'?'power':'mid-major')+'</span></div>';
+    return '<div class="stat"><span>'+teamTag(s,22)+'</span><span class="'+t+'">'+(t==='good'?'blue chip':t==='mid'?'power':'mid-major')+'</span></div>';
   }).join(''):'<div class="dim">No offers yet.</div>';
 
   /* current-season game log */
   el('glTitle').textContent=grade+' game log';
-  const gcols=P.pos==='QB'?['wk','opp','res','score','cmp','att','pass_yds','td','int','rush_yds','note']
-    :P.pos==='RB'?['wk','opp','res','score','car','rush_yds','rec','rec_yds','td','note']
-    :['wk','opp','res','score','tgt','rec','rec_yds','td','note'];
+  const gcols=P.pos==='QB'?['wk','opp','res','score','rank','cmp','att','pass_yds','td','int','rush_yds','note']
+    :P.pos==='RB'?['wk','opp','res','score','rank','car','rush_yds','rec','rec_yds','td','note']
+    :['wk','opp','res','score','rank','tgt','rec','rec_yds','td','note'];
   el('games').innerHTML=P.games.length
     ?'<tr>'+gcols.map(function(c){return '<th>'+c.replace(/_/g,' ')+'</th>'}).join('')+'</tr>'+
      P.games.map(function(g){return '<tr>'+gcols.map(function(c){
        let v=g[c]===undefined?'—':g[c];
+       if(c==='opp')v=teamTag(v,18);
        if(c==='res')v='<span class="'+(g.res==='W'?'w':g.res==='L'?'l':'dim')+'">'+v+'</span>';
        return '<td>'+v+'</td>'}).join('')+'</tr>'}).join('')
     :'<tr><td class="dim">No games played yet.</td></tr>';
 
   const T={};
   P.seasons.forEach(function(s){Object.keys(s).forEach(function(k){
-    if(typeof s[k]==='number'&&['age','ovr'].indexOf(k)<0)T[k]=(T[k]||0)+s[k];
+    if(typeof s[k]==='number'&&['age'].indexOf(k)<0)T[k]=(T[k]||0)+s[k];
   })});
+  P.games.forEach(function(g){Object.keys(g).forEach(function(k){
+    if(typeof g[k]==='number')T[k]=(T[k]||0)+g[k];
+  })});
+  if(P.games.length)T.gp=(T.gp||0)+P.games.filter(function(g){return g.res!=='DNP'}).length;
+  if(G&&!G.sat){Object.keys(G.st).forEach(function(k){T[k]=(T[k]||0)+G.st[k]});T.gp=(T.gp||0)+1}
   const tk=Object.keys(T);
   el('totals').innerHTML=tk.length?tk.map(function(k){return row(k.replace(/_/g,' '),T[k])}).join(''):'<div class="dim">Nothing yet — finish a season.</div>';
   el('honors').innerHTML=P.honors.length?P.honors.map(function(h){return '<div class="stat"><span>'+h+'</span></div>'}).join(''):'<div class="dim">None yet.</div>';
 
-  const cols=['grade','age','ovr','gp','record','result'],seen=[];
+  const cols=['grade','age','gp','record','rank','seed','result','champ'],seen=[];
   P.seasons.forEach(function(s){Object.keys(s).forEach(function(k){if(cols.indexOf(k)<0&&seen.indexOf(k)<0)seen.push(k)})});
   const all=cols.concat(seen);
   el('seasons').innerHTML=P.seasons.length
@@ -524,5 +748,6 @@ function renderStatic(){
      P.seasons.map(function(s){return '<tr>'+all.map(function(c){return '<td>'+(s[c]===undefined?'—':s[c])+'</td>'}).join('')+'</tr>'}).join('')
     :'<tr><td class="dim">No seasons played.</td></tr>';
 
+  renderBracket();
   el('log').innerHTML=P.log.map(function(l){return '<div>'+l+'</div>'}).join('');
 }
