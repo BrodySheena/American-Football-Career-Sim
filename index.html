@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>American Football Career Sim</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>AMERICAN FOOTBALL CAREER SIM</h1>
+  <div id="hdr" class="pill">Undrafted prospect</div>
+</header>
+
+<div class="wrap">
+
+<div id="createView">
+  <div class="card">
+    <h2>Create your player</h2>
+    <div class="row">
+      <div><label>First name</label><input id="fn" value="Jordan"></div>
+      <div><label>Last name</label><input id="ln" value="Hayes"></div>
+    </div>
+    <div class="row">
+      <div><label>Position</label><select id="pos"></select></div>
+      <div><label>College</label><select id="col"></select></div>
+    </div>
+    <div class="row">
+      <div><label>Height (in)</label><input id="hgt" type="number" value="74"></div>
+      <div><label>Weight (lb)</label><input id="wgt" type="number" value="210"></div>
+    </div>
+    <label>Archetype</label><select id="arch"></select>
+    <div style="margin-top:16px"><button onclick="create()">Start career</button></div>
+  </div>
+</div>
+
+<div id="gameView" class="hide">
+  <div class="grid">
+    <div class="card">
+      <h2>Player</h2>
+      <div id="bio"></div>
+      <h2 style="margin-top:16px">Attributes</h2>
+      <div id="attrs"></div>
+    </div>
+    <div class="card">
+      <h2>Status</h2>
+      <div id="status"></div>
+      <div style="margin-top:16px" class="row">
+        <button id="actBtn" onclick="advance()">Advance</button>
+        <button class="sec" onclick="train()">Train</button>
+      </div>
+      <div style="margin-top:8px"><button class="sec" onclick="retire()">Retire</button></div>
+    </div>
+    <div class="card">
+      <h2>Career totals</h2>
+      <div id="totals"></div>
+      <h2 style="margin-top:16px">Honors</h2>
+      <div id="honors"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Season by season</h2>
+    <div style="overflow-x:auto"><table id="seasons"></table></div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2>Career log</h2>
+    <div id="log"></div>
+  </div>
+</div>
+
+</div>
+<footer>Single-file sim - edit index.html to tune ratings, teams and progression.</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
