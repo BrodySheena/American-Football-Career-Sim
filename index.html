@@ -40,8 +40,6 @@
     <div class="card">
       <h2>Player</h2>
       <div id="bio"></div>
-      <h2 style="margin-top:16px">Attributes</h2>
-      <div id="attrs"></div>
     </div>
     <div class="card">
       <h2>Status</h2>
@@ -59,6 +57,43 @@
       <div id="recruit"></div>
       <h2 style="margin-top:16px">Offers</h2>
       <div id="offers"></div>
+    </div>
+  </div>
+
+  <div id="gameday" class="card hide" style="margin-top:16px">
+    <div class="scoreboard">
+      <div class="sbTeam"><div class="sbName" id="sbUs"></div><div class="sbScore" id="sbUsScore">0</div></div>
+      <div class="sbMid">
+        <div class="sbClock" id="sbClock">Q1 12:00</div>
+        <div class="sbDown" id="sbDown">1st & 10</div>
+      </div>
+      <div class="sbTeam"><div class="sbName" id="sbThem"></div><div class="sbScore" id="sbThemScore">0</div></div>
+    </div>
+    <div class="field" id="field">
+      <div class="ez ezL"><span id="ezL"></span></div>
+      <div class="ez ezR"><span id="ezR"></span></div>
+      <div class="turf" id="turf"><div class="ball" id="ballMark"></div></div>
+    </div>
+    <div class="gdCols">
+      <div>
+        <h2>Live stat line</h2>
+        <div id="liveStats"></div>
+      </div>
+      <div>
+        <h2>Play by play</h2>
+        <div id="pbp"></div>
+      </div>
+    </div>
+    <div class="row speeds" style="margin-top:14px">
+      <button class="sec spd" id="spd1" onclick="setSpeed(1)">&#9654; 1x</button>
+      <button class="sec spd" id="spd2" onclick="setSpeed(2)">&#9654;&#9654; 2x</button>
+      <button class="sec spd" id="spd4" onclick="setSpeed(4)">&#9654;&#9654;&#9654; 4x</button>
+      <button class="sec spd" id="spd0" onclick="setSpeed(0)">&#10073;&#10073; Pause</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="pbPlay" onclick="nextPlay()">Next play</button>
+      <button class="sec" id="pbDrive" onclick="simDrive()">Sim drive</button>
+      <button class="sec" id="pbGame" onclick="simGame()">Sim to final</button>
     </div>
   </div>
 
