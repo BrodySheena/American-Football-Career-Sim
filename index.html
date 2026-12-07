@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>AMERICAN FOOTBALL CAREER SIM</h1>
-  <div id="hdr" class="pill">Undrafted prospect</div>
+  <div id="hdr" class="pill">Incoming freshman</div>
 </header>
 
 <div class="wrap">
@@ -22,15 +22,16 @@
       <div><label>Last name</label><input id="ln" value="Hayes"></div>
     </div>
     <div class="row">
-      <div><label>Position</label><select id="pos"></select></div>
-      <div><label>College</label><select id="col"></select></div>
+      <div><label>Position</label><div id="pos"></div></div>
+      <div><label>State</label><div id="st"></div></div>
     </div>
     <div class="row">
-      <div><label>Height (in)</label><input id="hgt" type="number" value="74"></div>
-      <div><label>Weight (lb)</label><input id="wgt" type="number" value="210"></div>
+      <div><label>Height (in)</label><input id="hgt" type="number" value="72"></div>
+      <div><label>Weight (lb)</label><input id="wgt" type="number" value="185"></div>
     </div>
-    <label>Archetype</label><select id="arch"></select>
-    <div style="margin-top:16px"><button onclick="create()">Start career</button></div>
+    <label>Archetype</label><div id="arch"></div>
+    <p class="note">You start as a freshman already on varsity at a top-50 high school in your state. Four years, game by game, to stack state titles and D1 offers.</p>
+    <div style="margin-top:16px"><button onclick="create()">Start freshman year</button></div>
   </div>
 </div>
 
@@ -45,16 +46,34 @@
     <div class="card">
       <h2>Status</h2>
       <div id="status"></div>
-      <div style="margin-top:16px" class="row">
-        <button id="actBtn" onclick="advance()">Advance</button>
-        <button class="sec" onclick="train()">Train</button>
+      <div style="margin-top:16px"><button id="actBtn" onclick="advance()">Play game</button></div>
+      <div style="margin-top:8px"><button class="sec" onclick="train()">Train</button></div>
+      <div id="commitBox" class="hide" style="margin-top:14px">
+        <label>Commit to a school</label>
+        <div id="commitSel"></div>
+        <div style="margin-top:8px"><button onclick="commit()">Sign</button></div>
       </div>
-      <div style="margin-top:8px"><button class="sec" onclick="retire()">Retire</button></div>
     </div>
     <div class="card">
-      <h2>Career totals</h2>
+      <h2>Recruiting</h2>
+      <div id="recruit"></div>
+      <h2 style="margin-top:16px">Offers</h2>
+      <div id="offers"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <h2 id="glTitle">Game log</h2>
+    <div style="overflow-x:auto"><table id="games"></table></div>
+  </div>
+
+  <div class="grid" style="margin-top:16px">
+    <div class="card">
+      <h2>High school career totals</h2>
       <div id="totals"></div>
-      <h2 style="margin-top:16px">Honors</h2>
+    </div>
+    <div class="card">
+      <h2>Honors</h2>
       <div id="honors"></div>
     </div>
   </div>
@@ -71,8 +90,7 @@
 </div>
 
 </div>
-<footer>Single-file sim - edit index.html to tune ratings, teams and progression.</footer>
-
+<footer>Edit app.js to tune ratings, recruiting and progression.</footer>
 <script src="app.js"></script>
 </body>
 </html>
